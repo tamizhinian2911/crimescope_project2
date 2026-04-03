@@ -1,0 +1,281 @@
+{% extends 'core/base.html' %}
+{% block title %}Dashboard — CrimeScope{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <h2>Analytics Dashboard</h2>
+  <p>Chicago Crime Dataset — ST-DBSCAN + Random Forest</p>
+</div>
+
+<!-- DB Status -->
+<div class="db-status">
+  <div class="db-pill"><span class="dot"></span> MySQL — {{ total_crimes }} records</div>
+  <div class="db-pill"><span class="dot"></span> MongoDB — {{ mongo_total }} documents</div>
+</div>
+
+<!-- Stat Cards -->
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Crimes</div>
+    <div class="stat-value">{{ total_crimes|default:"0" }}</div>
+    <div class="stat-sub">MySQL records</div>
+  </div>
+  <div class="stat-card red">
+    <div class="stat-label">Total Arrests</div>
+    <div class="stat-value">{{ total_arrests|default:"0" }}</div>
+    <div class="stat-sub">{{ arrest_rate }}% arrest rate</div>
+  </div>
+  <div class="stat-card orange">
+    <div class="stat-label">Hotspot Clusters</div>
+    <div class="stat-value">{{ total_hotspots|default:"0" }}</div>
+    <div class="stat-sub">ST-DBSCAN result</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-label">Predictions Made</div>
+    <div class="stat-value">{{ total_predictions|default:"0" }}</div>
+    <div class="stat-sub">Random Forest</div>
+  </div>
+  <div class="stat-card yellow">
+    <div class="stat-label">Mongo Processed</div>
+    <div class="stat-value">{{ mongo_processed|default:"0" }}</div>
+    <div class="stat-sub">of {{ mongo_total }} docs</div>
+  </div>
+  <div class="stat-card red">
+    <div class="stat-label">High Risk Crimes</div>
+    <div class="stat-value">{{ mongo_high_risk|default:"0" }}</div>
+    <div class="stat-sub">HIGH + CRITICAL</div>
+  </div>
+</div>
+
+<!-- Row 1 -->
+<div class="chart-grid">
+  <div class="panel">
+    <div class="panel-title">Top Crime Types<span>by frequency — MySQL</span></div>
+    <canvas id="crimeTypeChart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Risk Level Distribution<span>Random Forest predictions</span></div>
+    <canvas id="riskChart"></canvas>
+  </div>
+</div>
+
+<!-- Row 2 -->
+<div class="chart-grid">
+  <div class="panel">
+    <div class="panel-title">Crime by Hour of Day<span>temporal pattern — 24hrs</span></div>
+    <canvas id="hourChart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Crime by Month<span>seasonal pattern</span></div>
+    <canvas id="monthChart"></canvas>
+  </div>
+</div>
+
+<!-- Row 3 -->
+<div class="chart-grid">
+  <div class="panel">
+    <div class="panel-title">Crimes by District<span>top 10 districts</span></div>
+    <canvas id="districtChart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Crime by Year<span>yearly trend</span></div>
+    <canvas id="yearChart"></canvas>
+  </div>
+</div>
+
+<!-- Row 4 — Full width -->
+<div class="panel" style="margin-bottom:20px">
+  <div class="panel-title">Arrest Rate by Crime Type<span>arrests vs total per crime type</span></div>
+  <canvas id="arrestChart" style="max-height:320px"></canvas>
+</div>
+
+<!-- Row 5 — Hotspot table -->
+<div class="panel" style="margin-bottom:20px">
+  <div class="panel-title">ST-DBSCAN Hotspot Clusters<span>spatial crime clusters</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Cluster ID</th>
+          <th>Crime Type</th>
+          <th>Risk Level</th>
+          <th>Density</th>
+          <th>Time Window</th>
+          <th>Latitude</th>
+          <th>Longitude</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in hotspots %}
+        <tr>
+          <td style="color:var(--accent)">#{{ h.cluster_id }}</td>
+          <td>{{ h.crime_type }}</td>
+          <td><span class="badge badge-{{ h.risk_level|lower }}">{{ h.risk_level }}</span></td>
+          <td>{{ h.density }}</td>
+          <td>{{ h.time_window }}</td>
+          <td style="color:var(--muted)">{{ h.lat|floatformat:4 }}</td>
+          <td style="color:var(--muted)">{{ h.lng|floatformat:4 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  Chart.defaults.color = '#5a6280';
+  Chart.defaults.borderColor = '#1e2535';
+  Chart.defaults.font.family = "'DM Mono', monospace";
+  Chart.defaults.font.size = 11;
+  const ACCENT='#00e5ff', ACCENT2='#ff4d6d', ACCENT3='#b8ff57', MUTED='#1e2535';
+
+  // 1. Crime Types - Horizontal Bar
+  new Chart(document.getElementById('crimeTypeChart'), {
+    type: 'bar',
+    data: {
+      labels: [{% for c in crime_types %}"{{ c.crime_type }}"{% if not forloop.last %},{% endif %}{% endfor %}],
+      datasets: [{
+        label: 'Count',
+        data: [{% for c in crime_types %}{{ c.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        backgroundColor: 'rgba(0,229,255,0.15)',
+        borderColor: ACCENT, borderWidth: 1, borderRadius: 4
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: MUTED } }, y: { grid: { display: false } } }
+    }
+  });
+
+  // 2. Risk Doughnut
+  const riskLabels = [{% for r in risk_levels %}"{{ r.risk_level }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  const riskColors = riskLabels.map(l => ({'CRITICAL':'#ff2d55','HIGH':'#ff6b2b','MEDIUM':'#ffd60a','LOW':'#34c759'}[l]||'#5a6280'));
+  new Chart(document.getElementById('riskChart'), {
+    type: 'doughnut',
+    data: {
+      labels: riskLabels,
+      datasets: [{
+        data: [{% for r in risk_levels %}{{ r.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        backgroundColor: riskColors.map(c => c+'33'),
+        borderColor: riskColors, borderWidth: 2
+      }]
+    },
+    options: {
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 16 } } },
+      cutout: '65%'
+    }
+  });
+
+  // 3. Hour Line Chart
+  new Chart(document.getElementById('hourChart'), {
+    type: 'line',
+    data: {
+      labels: [{% for h in by_hour %}{{ h.hour }}{% if not forloop.last %},{% endif %}{% endfor %}],
+      datasets: [{
+        label: 'Crimes',
+        data: [{% for h in by_hour %}{{ h.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        borderColor: ACCENT3, backgroundColor: 'rgba(184,255,87,0.08)',
+        fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: ACCENT3
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: MUTED }, title: { display: true, text: 'Hour of Day' } },
+        y: { grid: { color: MUTED } }
+      }
+    }
+  });
+
+  // 4. Month Bar Chart
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  new Chart(document.getElementById('monthChart'), {
+    type: 'bar',
+    data: {
+      labels: [{% for m in by_month %}{{ m.month }}{% if not forloop.last %},{% endif %}{% endfor %}].map(n => MONTHS[n-1]),
+      datasets: [{
+        label: 'Crimes',
+        data: [{% for m in by_month %}{{ m.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        backgroundColor: 'rgba(0,229,255,0.15)',
+        borderColor: ACCENT, borderWidth: 1, borderRadius: 4
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false } }, y: { grid: { color: MUTED } } }
+    }
+  });
+
+  // 5. District Bar Chart
+  new Chart(document.getElementById('districtChart'), {
+    type: 'bar',
+    data: {
+      labels: [{% for d in districts %}"District {{ d.district }}"{% if not forloop.last %},{% endif %}{% endfor %}],
+      datasets: [{
+        label: 'Crimes',
+        data: [{% for d in districts %}{{ d.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        backgroundColor: 'rgba(255,77,109,0.15)',
+        borderColor: ACCENT2, borderWidth: 1, borderRadius: 4
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false } }, y: { grid: { color: MUTED } } }
+    }
+  });
+
+  // 6. Year Line Chart
+  new Chart(document.getElementById('yearChart'), {
+    type: 'line',
+    data: {
+      labels: [{% for y in by_year %}{{ y.year }}{% if not forloop.last %},{% endif %}{% endfor %}],
+      datasets: [{
+        label: 'Crimes',
+        data: [{% for y in by_year %}{{ y.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        borderColor: ACCENT2, backgroundColor: 'rgba(255,77,109,0.08)',
+        fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: ACCENT2
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: MUTED }, title: { display: true, text: 'Year' } },
+        y: { grid: { color: MUTED } }
+      }
+    }
+  });
+
+  // 7. Arrest Rate Grouped Bar
+  new Chart(document.getElementById('arrestChart'), {
+    type: 'bar',
+    data: {
+      labels: [{% for a in arrest_by_type %}"{{ a.crime_type }}"{% if not forloop.last %},{% endif %}{% endfor %}],
+      datasets: [
+        {
+          label: 'Total',
+          data: [{% for a in arrest_by_type %}{{ a.total }}{% if not forloop.last %},{% endif %}{% endfor %}],
+          backgroundColor: 'rgba(0,229,255,0.15)',
+          borderColor: ACCENT, borderWidth: 1, borderRadius: 4
+        },
+        {
+          label: 'Arrested',
+          data: [{% for a in arrest_by_type %}{{ a.arrests }}{% if not forloop.last %},{% endif %}{% endfor %}],
+          backgroundColor: 'rgba(184,255,87,0.15)',
+          borderColor: ACCENT3, borderWidth: 1, borderRadius: 4
+        }
+      ]
+    },
+    options: {
+      plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: MUTED } }
+      }
+    }
+  });
+</script>
+{% endblock %}

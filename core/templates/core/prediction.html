@@ -1,0 +1,90 @@
+{% extends 'core/base.html' %}
+{% block title %}Predictions — CrimeScope{% endblock %}
+{% block extra_css %}
+<style>
+  .risk-summary { display: grid; grid-template-columns: repeat(4, 1fr);
+                  gap: 14px; margin-bottom: 28px; }
+  .risk-card { background: var(--surface); border: 1px solid var(--border);
+               border-radius: 10px; padding: 18px; text-align: center; }
+  .risk-card .count { font-family: 'Syne', sans-serif; font-size: 36px;
+                      font-weight: 800; line-height: 1; }
+  .risk-card .label { font-size: 10px; letter-spacing: 1.5px;
+                      text-transform: uppercase; margin-top: 6px; }
+  .confidence-bar { background: var(--border); border-radius: 3px; height: 4px;
+                    width: 80px; display: inline-block; overflow: hidden; }
+  .confidence-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>Crime Predictions</h2>
+  <p>Random Forest — avg confidence {{ avg_confidence }}%</p>
+</div>
+<div class="risk-summary">
+  <div class="risk-card">
+    <div class="count" style="color:var(--critical)">{{ risk_counts.CRITICAL|default:"0" }}</div>
+    <div class="label" style="color:var(--critical)">Critical</div>
+  </div>
+  <div class="risk-card">
+    <div class="count" style="color:var(--high)">{{ risk_counts.HIGH|default:"0" }}</div>
+    <div class="label" style="color:var(--high)">High</div>
+  </div>
+  <div class="risk-card">
+    <div class="count" style="color:var(--medium)">{{ risk_counts.MEDIUM|default:"0" }}</div>
+    <div class="label" style="color:var(--medium)">Medium</div>
+  </div>
+  <div class="risk-card">
+    <div class="count" style="color:var(--low)">{{ risk_counts.LOW|default:"0" }}</div>
+    <div class="label" style="color:var(--low)">Low</div>
+  </div>
+</div>
+<div class="panel">
+  <div class="panel-title">
+    Prediction Results
+    <span>latest 500 — Random Forest output</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Case Number</th>
+          <th>Predicted Type</th>
+          <th>Risk Level</th>
+          <th>Confidence</th>
+          <th>District</th>
+          <th>Predicted At</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in predictions %}
+        <tr>
+          <td style="color:var(--accent)">{{ p.case_number }}</td>
+          <td>{{ p.predicted_type }}</td>
+          <td>
+            <span class="badge badge-{{ p.risk_level|lower }}">{{ p.risk_level }}</span>
+          </td>
+          <td>
+            <span class="confidence-bar">
+              <span class="confidence-fill"
+                    style="width:{{ p.confidence|floatformat:0 }}%"></span>
+            </span>
+            <span style="margin-left:8px;color:var(--muted)">
+              {{ p.confidence|floatformat:1 }}%
+            </span>
+          </td>
+          <td style="color:var(--muted)">{{ p.district }}</td>
+          <td style="color:var(--muted)">{{ p.predicted_at|date:"Y-m-d H:i" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">
+            No predictions yet. Run:
+            <code>python manage.py run_prediction</code>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

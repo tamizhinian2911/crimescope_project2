@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}CrimeScope{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #090b10; --surface: #111520; --border: #1e2535;
+      --accent: #00e5ff; --accent2: #ff4d6d; --accent3: #b8ff57;
+      --text: #e8eaf0; --muted: #5a6280;
+      --critical: #ff2d55; --high: #ff6b2b; --medium: #ffd60a; --low: #34c759;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace;
+           font-size: 14px; min-height: 100vh; display: flex; }
+    .sidebar { width: 220px; min-height: 100vh; background: var(--surface);
+               border-right: 1px solid var(--border); display: flex;
+               flex-direction: column; padding: 28px 0;
+               position: fixed; top: 0; left: 0; z-index: 100; }
+    .sidebar-logo { padding: 0 24px 28px; border-bottom: 1px solid var(--border); }
+    .sidebar-logo h1 { font-family: 'Syne', sans-serif; font-size: 20px;
+                       font-weight: 800; letter-spacing: -0.5px; color: var(--accent); }
+    .sidebar-logo span { display: block; font-size: 10px; color: var(--muted);
+                         margin-top: 2px; letter-spacing: 2px; text-transform: uppercase; }
+    .sidebar nav { margin-top: 20px; flex: 1; }
+    .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 24px;
+                     color: var(--muted); text-decoration: none; font-size: 12px;
+                     letter-spacing: 0.5px; transition: all 0.2s;
+                     border-left: 2px solid transparent; }
+    .sidebar nav a:hover,
+    .sidebar nav a.active { color: var(--text); background: rgba(0,229,255,0.05);
+                             border-left-color: var(--accent); }
+    .sidebar-footer { padding: 16px 24px; border-top: 1px solid var(--border);
+                      font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+    .main { margin-left: 220px; flex: 1; padding: 32px 36px; min-height: 100vh; }
+    .page-header { margin-bottom: 32px; }
+    .page-header h2 { font-family: 'Syne', sans-serif; font-size: 28px;
+                      font-weight: 800; letter-spacing: -1px; }
+    .page-header p { color: var(--muted); margin-top: 6px; font-size: 12px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+                 gap: 16px; margin-bottom: 32px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border);
+                 border-radius: 10px; padding: 20px; position: relative; overflow: hidden; }
+    .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0;
+                         height: 2px; background: var(--accent); }
+    .stat-card.red::before    { background: var(--critical); }
+    .stat-card.orange::before { background: var(--high); }
+    .stat-card.green::before  { background: var(--low); }
+    .stat-card.yellow::before { background: var(--medium); }
+    .stat-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+                  color: var(--muted); margin-bottom: 8px; }
+    .stat-value { font-family: 'Syne', sans-serif; font-size: 30px;
+                  font-weight: 800; line-height: 1; color: var(--text); }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+                  gap: 20px; margin-bottom: 32px; }
+    .panel { background: var(--surface); border: 1px solid var(--border);
+             border-radius: 10px; padding: 24px; }
+    .panel-title { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+                   letter-spacing: 0.5px; margin-bottom: 18px; color: var(--text); }
+    .panel-title span { display: block; font-family: 'DM Mono', monospace; font-size: 10px;
+                        font-weight: 400; color: var(--muted); margin-top: 2px; }
+    canvas { max-height: 280px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead th { text-align: left; padding: 10px 14px; font-size: 10px; letter-spacing: 1.5px;
+               text-transform: uppercase; color: var(--muted);
+               border-bottom: 1px solid var(--border); }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+    tbody tr:hover { background: rgba(255,255,255,0.02); }
+    tbody td { padding: 10px 14px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: 10px;
+             font-weight: 500; letter-spacing: 1px; text-transform: uppercase; }
+    .badge-critical { background: rgba(255,45,85,0.15);  color: var(--critical); }
+    .badge-high     { background: rgba(255,107,43,0.15); color: var(--high); }
+    .badge-medium   { background: rgba(255,214,10,0.15); color: var(--medium); }
+    .badge-low      { background: rgba(52,199,89,0.15);  color: var(--low); }
+    .db-status { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+    .db-pill { display: flex; align-items: center; gap: 8px; background: var(--surface);
+               border: 1px solid var(--border); border-radius: 20px;
+               padding: 6px 14px; font-size: 11px; }
+    .db-pill .dot { width: 7px; height: 7px; border-radius: 50%;
+                    background: var(--low); box-shadow: 0 0 6px var(--low); }
+  </style>
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <h1>CrimeScope</h1>
+      <span>Analysis System</span>
+    </div>
+    <nav>
+      <a href="{% url 'dashboard' %}"
+         class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+        <span>◈</span> Dashboard
+      </a>
+      <a href="{% url 'map' %}"
+         class="{% if request.resolver_match.url_name == 'map' %}active{% endif %}">
+        <span>◉</span> Crime Map
+      </a>
+      <a href="{% url 'predictions' %}"
+         class="{% if request.resolver_match.url_name == 'predictions' %}active{% endif %}">
+        <span>◆</span> Predictions
+      </a>
+      <a href="/api/stats/" target="_blank"><span>◇</span> API Stats</a>
+      <a href="/admin/"     target="_blank"><span>◎</span> Admin</a>
+    </nav>
+    <div class="sidebar-footer">CRIMESCOPE v1.0<br>DBMS + BIG DATA</div>
+  </aside>
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
